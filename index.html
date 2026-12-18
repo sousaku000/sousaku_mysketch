@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>命をつくる - 2頭身インク誕生試作</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>命をつくる - 2頭身インク誕生試作</title>
   <style>
     :root {
       --paper-bg: #faf9f6;
@@ -241,7 +242,9 @@
       border-radius: 999px;
       background: #fff;
     }
-  </style>
+  
+body{overflow:auto;grid-template-rows:auto minmax(440px,1fr) auto} main{overflow:hidden} .character canvas{image-rendering:auto} .ink-layer{pointer-events:none} .test-panel{width:100%;font-size:12px} .test-panel button{margin:3px} .ink-trace{position:absolute;background:#1a1917;border-radius:48%;pointer-events:none;animation:trace 4s forwards} @keyframes trace{to{opacity:0;transform:scale(.65)}}
+</style>
 </head>
 <body>
   <!-- SVG フィルター群 -->
@@ -291,7 +294,7 @@
         <input id="boilScale" type="range" min="0" max="3.5" step="0.1" value="1.3" />
       </label>
     </div>
-  </header>
+  <details class="test-panel"><summary>演出テスト</summary><div id="tests"><button data-act="birth">誕生再生</button><button data-act="light">軽度</button><button data-act="heavy">重度</button><button data-act="sleep">睡眠</button><button data-act="idle">起床</button><button data-act="walk">歩行</button><button data-act="joy">喜び</button><button data-act="clear">全消去</button></div><label>異形頻度 <select id="frequency"><option value="off">OFF</option><option value="low">少なめ</option><option value="normal" selected>普通</option><option value="high">多め</option></select></label> <label><input type="checkbox" id="auto" checked>自動行動</label> <label><input type="checkbox" id="shadowOnly">インク単独表示</label> <label>演出速度 <input id="speed" type="range" min="0.5" max="2" step="0.25" value="1"></label><button id="skip">誕生スキップ</button></details></header>
 
   <main id="stage">
     <div class="stage-hint">クリックで反応（手を振る） ／ パーツ読込: <code>body.png</code>, <code>arm_front.png</code>, <code>face_blink.png</code> 等</div>
@@ -359,7 +362,7 @@
 
       // 2. back_hair (ぽてっとした後ろ髪)
       const back_hair = makeCanvas((ctx) => {
-        ctx.fillStyle = "#e6e2da";
+        ctx.fillStyle = "#1a1917";
         ctx.beginPath();
         ctx.roundRect(46, 75, 108, 62, 32);
         ctx.fill(); ctx.stroke();
@@ -382,14 +385,16 @@
       // 4. body (ちんまり胴体＆ぽてっと足)
       const body = makeCanvas((ctx) => {
         ctx.beginPath();
-        ctx.roundRect(70, 125, 60, 42, 16);
+        ctx.fillStyle="#1a1917";ctx.roundRect(70, 125, 60, 42, 16);
         ctx.fill(); ctx.stroke();
+        ctx.fillStyle="#fff";ctx.strokeStyle="#fff";
         // 小さなエプロン/服のライン
         ctx.beginPath();
         ctx.moveTo(74, 132); ctx.lineTo(126, 132);
         ctx.moveTo(82, 126); ctx.lineTo(82, 132);
         ctx.moveTo(118, 126); ctx.lineTo(118, 132);
         ctx.stroke();
+        ctx.strokeStyle="#1a1917";
         // ちび足（丸み）
         ctx.beginPath();
         ctx.ellipse(82, 172, 8, 10, 0, 0, Math.PI * 2);
@@ -419,8 +424,8 @@
         ctx.fillStyle = "#1a1917";
         // 左目・右目（丸みのあるハイライト付き）
         ctx.beginPath();
-        ctx.ellipse(78, 93, 6, 8, 0, 0, Math.PI * 2);
-        ctx.ellipse(122, 93, 6, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(78, 93, 9, 11, 0, 0, Math.PI * 2);
+        ctx.ellipse(122, 93, 9, 11, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#ffffff";
         ctx.beginPath();
@@ -489,7 +494,7 @@
 
       // 7. front_hair (ふわっとした前髪＆横髪ピン)
       const front_hair = makeCanvas((ctx) => {
-        ctx.fillStyle = "#fcfaf5";
+        ctx.fillStyle = "#ffffff";
         ctx.beginPath();
         ctx.moveTo(46, 75);
         ctx.quadraticCurveTo(70, 42, 100, 48);
@@ -512,7 +517,7 @@
 
       // 8. head_acc (ちっちゃいベレー帽)
       const head_acc = makeCanvas((ctx) => {
-        ctx.fillStyle = "#eae6dd";
+        ctx.fillStyle = "#1a1917";
         ctx.beginPath();
         ctx.ellipse(108, 44, 24, 10, -0.15, 0, Math.PI * 2);
         ctx.fill(); ctx.stroke();
@@ -583,76 +588,32 @@
     }
 
     // ドロッとインクから生まれる演出
-    function spawnWithInkEffect(targetX, targetY) {
-      // 1. 上からインク滴が落下
-      const drop = document.createElement("div");
-      drop.className = "ink-droplet";
-      drop.style.left = `${targetX}px`;
-      drop.style.top = `-40px`;
-      stage.appendChild(drop);
-
-      const startTime = performance.now();
-      const duration = 520; // 落下速度
-
-      function animateDrop(now) {
-        const elapsed = now - startTime;
-        const progress = Math.min(1, elapsed / duration);
-        const easeIn = progress * progress; // 加速
-        const currentY = -40 + (targetY - -40) * easeIn;
-        drop.style.top = `${currentY}px`;
-
-        if (progress < 1) {
-          requestAnimationFrame(animateDrop);
-        } else {
-          drop.remove();
-          createInkPuddle(targetX, targetY);
-        }
-      }
-      requestAnimationFrame(animateDrop);
+    function spawnWithInkEffect(x,y) {
+      if(entities.length>=12)return;
+      const ent=createEntity(x,y,sharedAssets); startEffect(ent,'birth');
     }
-
-    function createInkPuddle(x, y) {
-      // 2. 地面に落ちてドロッとしたインクだまりに
-      const puddle = document.createElement("div");
-      puddle.className = "ink-puddle";
-      puddle.style.left = `${x}px`;
-      puddle.style.top = `${y}px`;
-      stage.appendChild(puddle);
-
-      let scale = 0;
-      const startTime = performance.now();
-      const expandDuration = 280;
-
-      function expand(now) {
-        const elapsed = now - startTime;
-        const progress = Math.min(1, elapsed / expandDuration);
-        scale = Math.sin(progress * Math.PI / 2) * 45; // 直径約90px
-        puddle.style.width = `${scale * 2}px`;
-        puddle.style.height = `${scale * 0.5}px`;
-
-        if (progress < 1) {
-          requestAnimationFrame(expand);
-        } else {
-          // 3. メタボール融合しながらキャラがむくむくと立ち上がる
-          stage.classList.add("stage-meta");
-          const ent = createEntity(x, y, sharedAssets);
-          ent.spawnScale = 0.05;
-
-          setTimeout(() => {
-            // インクだまりがキャラに吸い込まれて消える
-            puddle.style.transition = "transform 0.4s ease-in, opacity 0.4s";
-            puddle.style.transform = "translate(-50%, -50%) scale(0)";
-            puddle.style.opacity = "0";
-            setTimeout(() => {
-              puddle.remove();
-              stage.classList.remove("stage-meta");
-            }, 400);
-          }, 300);
-        }
-      }
-      requestAnimationFrame(expand);
+    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    const random=(a,b)=>a+Math.random()*(b-a);
+    function schedule(ent){const f=document.getElementById('frequency').value;const ranges={low:[120,240,600,1200],normal:[30,90,300,600],high:[10,30,120,240]};const r=ranges[f];ent.lightTimer=r?random(r[0],r[1]):Infinity;ent.heavyTimer=r?random(r[2],r[3]):Infinity;}
+    function startEffect(ent,type){ent.effect=type;ent.effectTime=0;ent.spawnScale=1;}
+    function trace(ent){const d=document.createElement('div');d.className='ink-trace';d.style.cssText=`left:${ent.x-12}px;top:${ent.y+80}px;width:24px;height:5px`;stage.append(d);setTimeout(()=>d.remove(),4100);}
+    function finishEffect(ent){if(ent.effect==='heavy'||ent.effect==='birth'||ent.effect==='light')trace(ent);ent.effect=null;ent.effectTime=0;ent.stateTimer=Math.max(1,ent.stateTimer);}
+    function inkDraw(ent,t,expr){
+      const c=ent.ink,ctx=c.getContext('2d'),m=ent.mask.getContext('2d');m.clearRect(0,0,200,200);for(const l of LAYERS)m.drawImage(ent.canvases[l],0,0);m.globalCompositeOperation='source-in';m.fillStyle='#1a1917';m.fillRect(0,0,200,200);m.globalCompositeOperation='source-over';ctx.clearRect(0,0,280,280);
+      let melt=0, reveal=1, blob=0;const p=ent.effectTime;
+      if(ent.effect==='birth'){if(p<.65){ctx.fillStyle='#1a1917';ctx.beginPath();ctx.ellipse(140,222-210*(1-(p/.65)**2),10,16,0,0,7);ctx.fill();reveal=0;}else{blob=1-clamp((p-2.1)/4.5,0,1);reveal=clamp((p-2.8)/3.8,0,1);melt=blob;}}
+      if(ent.effect==='light')melt=.24*Math.sin(Math.PI*clamp(p/2.4,0,1));
+      if(ent.effect==='heavy'){melt=Math.sin(Math.PI*clamp(p/5,0,1));blob=melt;reveal=1-clamp(melt*1.5,0,1);}
+      const solo=document.getElementById('shadowOnly').checked;
+      ctx.save();ctx.translate(40,40);ctx.fillStyle='#1a1917';
+      if(melt>0||solo){const sy=1-.68*blob;ctx.save();ctx.translate(100,182);ctx.scale(1+.22*melt,sy);ctx.translate(-100,-182);ctx.drawImage(ent.mask,0,0);ctx.restore();
+      for(let i=0;i<9;i++){const x=53+i*12;const a=(Math.sin(t*3+i*1.7)+1)/2;const y=174-blob*35-a*22*melt;ctx.beginPath();ctx.ellipse(x,y,5+9*melt,5+20*melt*a,0,0,7);ctx.fill();}
+      ctx.beginPath();ctx.ellipse(100,182,34+22*melt,3+8*melt,0,0,7);ctx.fill();
+      if(ent.effect==='birth'&&p>1&&p<3){for(let i=0;i<5;i++){ctx.lineWidth=7;ctx.lineCap='round';ctx.strokeStyle='#1a1917';ctx.beginPath();ctx.moveTo(100,170);ctx.quadraticCurveTo(45+i*27,110+20*Math.sin(t*4+i),45+i*27,145+20*Math.cos(t*3+i));ctx.stroke();}}}
+      if(ent.effect==='heavy'&&reveal<.55&&!solo){ctx.fillStyle='#faf9f6';for(const x of [86,114]){ctx.beginPath();ctx.ellipse(x,163,5,ent.blinkRemaining>0?1:7,0,0,7);ctx.fill();}}
+      ctx.restore();
+      for(const l of LAYERS){const cv=ent.canvases[l];cv.style.opacity=solo?0:(l==='face'&&ent.effect==='birth'?clamp((p-5.6)/.7,0,1):reveal);cv.style.transform=`translateY(${blob*80}px) scale(${1+.13*melt},${1-.45*blob})`;cv.style.transformOrigin='50% 91%';}
     }
-
     function createEntity(x, y, assets) {
       const el = document.createElement("div");
       el.className = "character boil-on";
@@ -665,6 +626,7 @@
       inner.className = "character-inner";
       el.appendChild(inner);
 
+      const ink=document.createElement('canvas');ink.width=ink.height=280;ink.className='ink-layer';ink.style.cssText='width:280px;height:280px;left:-40px;top:-40px';inner.append(ink);const mask=document.createElement('canvas');mask.width=mask.height=200;
       const canvases = {};
       LAYERS.forEach((layer) => {
         const c = document.createElement("canvas");
@@ -679,7 +641,7 @@
       const entity = {
         el,
         inner,
-        canvases,
+        canvases, ink, mask, effect:null, effectTime:0,
         assets,
         x,
         y,
@@ -709,6 +671,7 @@
 
       el.addEventListener("click", (e) => {
         e.stopPropagation();
+        if(entity.effect=== "birth"||entity.effect==="heavy")return;
         entity.state = "idle";
         entity.stateTimer = 1.8;
         entity.tempExpr = Math.random() < 0.75 ? "smile" : "trouble";
@@ -718,7 +681,7 @@
         spawnMark(entity.tempExpr === "smile" ? "♪" : "?");
       });
 
-      entities.push(entity);
+      schedule(entity); entities.push(entity);
       return entity;
     }
 
@@ -782,14 +745,17 @@
         }
       });
 
+      inkDraw(entity,nowSec,expr);
+      entity.el.style.zIndex=String(Math.round(entity.y));
       const breath = Math.sin(nowSec * 2.4 + entity.phase) * 0.025;
-      const hop = entity.state === "walk" ? Math.abs(Math.sin(nowSec * 7 + entity.phase)) * -7 : 0;
+      const hop = entity.state === "walk" && entity.effect!=="heavy" && entity.effect!=="birth" ? Math.abs(Math.sin(nowSec * 7 + entity.phase)) * -7 : 0;
+      if(entity.state==="sleep") entity.inner.style.transformOrigin="50% 91%";
       entity.spawnScale += (1 - entity.spawnScale) * 0.12;
 
       entity.el.style.left = `${entity.x}px`;
       entity.el.style.top = `${entity.y}px`;
       entity.inner.style.transform =
-        `translateY(${hop}px) scale(${entity.facing * entity.spawnScale}, ${(1 + breath) * entity.spawnScale})`;
+        `translateY(${hop}px) scale(${entity.facing * entity.spawnScale}, ${(1 + breath) * entity.spawnScale * (entity.state==="sleep"?.88:1)})`;
     }
 
     // パーツ読み込み（複数PNG一括）
@@ -802,12 +768,13 @@
         const matchedLayer = LAYERS.find((l) => base === l || base.startsWith(l + "_"));
         if (!matchedLayer) continue;
 
-        const bitmap = await createImageBitmap(file);
+        if(file.size>5*1024*1024||! /\.png$/i.test(file.name))continue;
+        let bitmap;try{const h=new Uint8Array(await file.slice(0,24).arrayBuffer());if(h.length<24||![137,80,78,71,13,10,26,10].every((v,i)=>h[i]===v))continue;const v=new DataView(h.buffer);if(v.getUint32(16)>2048||v.getUint32(20)>2048)continue;bitmap=await createImageBitmap(file);}catch{continue;}
         const c = document.createElement("canvas");
         c.width = SIZE;
         c.height = SIZE;
         const ctx = c.getContext("2d");
-        ctx.drawImage(bitmap, 0, 0, SIZE, SIZE);
+        ctx.drawImage(bitmap, 0, 0, SIZE, SIZE);bitmap.close();
 
         if (matchedLayer === "face") {
           const expr = EXPRESSIONS.find((ex) => base.endsWith("_" + ex)) || "normal";
@@ -866,6 +833,9 @@
       });
     }, 150);
 
+    document.getElementById('frequency').onchange=()=>{entities.forEach(e=>{schedule(e);if(document.getElementById('frequency').value==='off'&&e.effect!=='birth')finishEffect(e);});};
+    document.getElementById('skip').onclick=()=>entities.forEach(e=>{if(e.effect==='birth')finishEffect(e);});
+    document.getElementById('tests').onclick=ev=>{const a=ev.target.dataset.act;if(!a)return;if(a==='clear'){entities.splice(0).forEach(e=>e.el.remove());stage.querySelectorAll('.ink-trace').forEach(e=>e.remove());return;}if(!entities.length)createEntity(stage.clientWidth/2,stage.clientHeight/2,sharedAssets);for(const e of entities){if(['birth','light','heavy'].includes(a))startEffect(e,a);else{e.effect=null;e.state=a==='joy'?'idle':a;e.stateTimer=5;if(a==='walk'){e.vx=35;e.vy=0;e.facing=1;}if(a==='joy'){e.waveTimer=2;e.tempExpr='smile';e.tempExprTimer=2;e.spawnScale=1.15;}}}};
     // 初期配置
     renderLayerChips();
     const rect = stage.getBoundingClientRect();
@@ -880,7 +850,10 @@
       const bounds = stage.getBoundingClientRect();
 
       entities.forEach((ent) => {
-        ent.stateTimer -= dt;
+        if(ent.effect){ent.effectTime+=dt*Number(document.getElementById('speed').value);if(ent.effectTime>=({birth:7,light:2.4,heavy:5}[ent.effect]))finishEffect(ent);}
+        const locked=ent.effect==='birth'||ent.effect==='heavy';
+        if(!locked&&document.getElementById('auto').checked){ent.stateTimer-=dt;ent.lightTimer-=dt;ent.heavyTimer-=dt;if(!ent.effect&&ent.heavyTimer<=0){startEffect(ent,'heavy');schedule(ent);}else if(!ent.effect&&ent.lightTimer<=0){startEffect(ent,'light');const old=ent.heavyTimer;schedule(ent);ent.heavyTimer=old;}}
+
         if (ent.tempExprTimer > 0) ent.tempExprTimer -= dt;
         if (ent.waveTimer > 0) ent.waveTimer -= dt;
 
@@ -894,7 +867,7 @@
           }
         }
 
-        if (ent.stateTimer <= 0) {
+        if (!locked && document.getElementById("auto").checked && ent.stateTimer <= 0) {
           const r = Math.random();
           if (r < 0.45) {
             ent.state = "walk";
@@ -917,10 +890,10 @@
           }
         }
 
-        if (ent.state === "walk") {
+        if (!locked && ent.effect!=="heavy" && ent.state === "walk") {
           ent.x += ent.vx * dt;
           ent.y += ent.vy * dt;
-          const padX = 110;
+          const padX = Math.min(110,bounds.width/2);
           const padTop = 110;
           const padBottom = 110;
           if (ent.x < padX) { ent.x = padX; ent.vx = Math.abs(ent.vx); ent.facing = 1; }
@@ -929,7 +902,7 @@
           if (ent.y > bounds.height - padBottom) { ent.y = bounds.height - padBottom; ent.vy = -Math.abs(ent.vy); }
         }
 
-        drawEntity(ent, nowSec);
+        ent.x=clamp(ent.x,Math.min(100,bounds.width/2),Math.max(bounds.width-100,bounds.width/2));ent.y=clamp(ent.y,100,Math.max(100,bounds.height-100));drawEntity(ent, nowSec);
       });
 
       requestAnimationFrame(loop);
