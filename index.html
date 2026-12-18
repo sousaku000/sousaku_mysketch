@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>命をつくる - 最小試作</title>
+  <style>
+    :root {
+      --paper-bg: #faf9f6;
+      --panel-bg: rgba(255, 255, 255, 0.85);
+      --ink: #1e1d1b;
+      --ink-soft: #66635d;
+      --line: #d8d4cb;
+      --boil-scale: 1.3;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: var(--paper-bg);
+      color: var(--ink);
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 画面全体のうっすら紙テクスチャ（外部通信なし） */
+    .paper-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      opacity: 0.28;
+      mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel-bg);
+      backdrop-filter: blur(4px);
+      z-index: 10;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    button, label.file-btn {
+      appearance: none;
+      border: 1px solid var(--ink);
+      background: #fff;
+      color: var(--ink);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    button:hover, label.file-btn:hover {
+      background: #f0eee8;
+    }
+
+    input[type="file"] { display: none; }
+
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .range-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--ink-soft);
+    }
+
+    main {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-height: 420px;
+      background:
+        radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.025), transparent 70%),
+        repeating-linear-gradient(
+          0deg,
+          transparent 0,
+          transparent 31px,
+          rgba(0, 0, 0, 0.03) 32px
+        );
+    }
+
+    .stage-hint {
+      position: absolute;
+      top: 12px;
+      left: 16px;
+      font-size: 12px;
+      color: var(--ink-soft);
+      pointer-events: none;
+    }
+
+    .character {
+      position: absolute;
+      width: 200px;
+      height: 200px;
+      transform: translate(-50%, -50%);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .character-inner {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      transform-origin: 50% 85%;
+      transition: transform 0.12s ease-out;
+    }
+
+    .character.boil-on .character-inner {
+      filter: url(#ink-boil-0);
+    }
+
+    .character.boil-on.boil-frame-1 .character-inner {
+      filter: url(#ink-boil-1);
+    }
+
+    .character.boil-on.boil-frame-2 .character-inner {
+      filter: url(#ink-boil-2);
+    }
+
+    .character canvas {
+      position: absolute;
+      inset: 0;
+      width: 200px;
+      height: 200px;
+      image-rendering: pixelated;
+    }
+
+    .shadow {
+      position: absolute;
+      left: 50%;
+      bottom: 12px;
+      width: 84px;
+      height: 16px;
+      transform: translateX(-50%);
+      border-radius: 50%;
+      background: rgba(30, 29, 27, 0.16);
+      pointer-events: none;
+    }
+
+    .mark {
+      position: absolute;
+      top: -10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      pointer-events: none;
+      animation: floatUp 0.9s ease-out forwards;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 6px); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(-50%, -26px); }
+    }
+
+    footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--panel-bg);
+      font-size: 11px;
+      color: var(--ink-soft);
+      z-index: 10;
+    }
+
+    .layer-status {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .chip {
+      padding: 2px 7px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <!-- コマ撮り線揺らぎ用 SVG フィルター（3フレーム切り替え） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="ink-boil-0" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="11" result="noise" />
+        <feDisplacementMap id="disp-0" in="SourceGraphic" in2="noise" scale="1.3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="ink-boil-1" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" seed="29" result="noise" />
+        <feDisplacementMap id="disp-1" in="SourceGraphic" in2="noise" scale="1.3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="ink-boil-2" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.042" numOctaves="2" seed="47" result="noise" />
+        <feDisplacementMap id="disp-2" in="SourceGraphic" in2="noise" scale="1.3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <div class="paper-overlay"></div>
+
+  <header>
+    <h1>命をつくる（最小試作）</h1>
+    <div class="controls">
+      <label class="file-btn">
+        PNGパーツ読込
+        <input id="fileInput" type="file" accept="image/png" multiple />
+      </label>
+      <button id="resetBtn" type="button">仮パーツに戻す</button>
+      <button id="exprBtn" type="button">表情切替: normal</button>
+      <button id="spawnBtn" type="button">インクから生む</button>
+      <label class="toggle">
+        <input id="boilToggle" type="checkbox" checked />
+        線揺らぎ
+      </label>
+      <label class="range-wrap">
+        強さ
+        <input id="boilScale" type="range" min="0" max="3.5" step="0.1" value="1.3" />
+      </label>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div class="stage-hint">クリックで反応 ／ パーツ名例: <code>body.png</code>, <code>face_blink.png</code>, <code>front_hair_smile.png</code></div>
+  </main>
+
+  <footer>
+    <div id="layerChips" class="layer-status"></div>
+    <div>ローカル完結・外部通信なし</div>
+  </footer>
+
+  <script>
+    const LAYERS = [
+      "back_acc",
+      "back_hair",
+      "body",
+      "head",
+      "face",
+      "front_hair",
+      "head_acc"
+    ];
+    const EXPRESSIONS = ["normal", "blink", "smile", "trouble"];
+    const SIZE = 200;
+
+    // モノクロ2頭身・口なしの仮パーツ生成（Canvasでローカル描画）
+    function createDemoAssetPack() {
+      const makeCanvas = (drawFn) => {
+        const c = document.createElement("canvas");
+        c.width = SIZE;
+        c.height = SIZE;
+        const ctx = c.getContext("2d");
+        ctx.strokeStyle = "#1e1d1b";
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        drawFn(ctx);
+        return c;
+      };
+
+      const body = makeCanvas((ctx) => {
+        ctx.beginPath();
+        ctx.roundRect(72, 122, 56, 52, 20);
+        ctx.fill();
+        ctx.stroke();
+        // 手足（短め・2頭身）
+        ctx.beginPath();
+        ctx.ellipse(66, 146, 10, 14, 0.3, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(134, 146, 10, 14, -0.3, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(84, 178, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(116, 178, 12, 8, 0, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      });
+
+      const head = makeCanvas((ctx) => {
+        ctx.beginPath();
+        ctx.ellipse(100, 88, 52, 46, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      const back_hair = makeCanvas((ctx) => {
+        ctx.fillStyle = "#e8e5de";
+        ctx.beginPath();
+        ctx.roundRect(52, 68, 96, 78, 36);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      const front_hair = makeCanvas((ctx) => {
+        ctx.fillStyle = "#f5f3ee";
+        ctx.beginPath();
+        ctx.moveTo(52, 82);
+        ctx.quadraticCurveTo(75, 42, 100, 56);
+        ctx.quadraticCurveTo(125, 42, 148, 82);
+        ctx.lineTo(132, 74);
+        ctx.lineTo(116, 94);
+        ctx.lineTo(100, 74);
+        ctx.lineTo(84, 96);
+        ctx.lineTo(68, 76);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // 口なし：目と眉のみで表現
+      const face_normal = makeCanvas((ctx) => {
+        ctx.fillStyle = "#1e1d1b";
+        ctx.beginPath();
+        ctx.ellipse(80, 98, 5.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(120, 98, 5.5, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(72, 84); ctx.lineTo(88, 86);
+        ctx.moveTo(112, 86); ctx.lineTo(128, 84);
+        ctx.stroke();
+      });
+
+      const face_blink = makeCanvas((ctx) => {
+        ctx.beginPath();
+        ctx.moveTo(73, 98); ctx.quadraticCurveTo(80, 103, 87, 98);
+        ctx.moveTo(113, 98); ctx.quadraticCurveTo(120, 103, 127, 98);
+        ctx.moveTo(72, 85); ctx.lineTo(88, 87);
+        ctx.moveTo(112, 87); ctx.lineTo(128, 85);
+        ctx.stroke();
+      });
+
+      const face_smile = makeCanvas((ctx) => {
+        ctx.beginPath();
+        ctx.arc(80, 100, 6, Math.PI, 0);
+        ctx.moveTo(114, 100);
+        ctx.arc(120, 100, 6, Math.PI, 0);
+        ctx.moveTo(73, 83); ctx.quadraticCurveTo(80, 79, 87, 84);
+        ctx.moveTo(113, 84); ctx.quadraticCurveTo(120, 79, 127, 83);
+        ctx.stroke();
+      });
+
+      const face_trouble = makeCanvas((ctx) => {
+        ctx.fillStyle = "#1e1d1b";
+        ctx.beginPath();
+        ctx.ellipse(80, 99, 5, 6.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(120, 99, 5, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(72, 88); ctx.lineTo(88, 82);
+        ctx.moveTo(112, 82); ctx.lineTo(128, 88);
+        ctx.stroke();
+      });
+
+      return {
+        back_acc: null,
+        back_hair,
+        body,
+        head,
+        face: {
+          normal: face_normal,
+          blink: face_blink,
+          smile: face_smile,
+          trouble: face_trouble
+        },
+        front_hair,
+        head_acc: null
+      };
+    }
+
+    const stage = document.getElementById("stage");
+    const fileInput = document.getElementById("fileInput");
+    const resetBtn = document.getElementById("resetBtn");
+    const exprBtn = document.getElementById("exprBtn");
+    const spawnBtn = document.getElementById("spawnBtn");
+    const boilToggle = document.getElementById("boilToggle");
+    const boilScale = document.getElementById("boilScale");
+    const layerChips = document.getElementById("layerChips");
+
+    let sharedAssets = createDemoAssetPack();
+    let forcedExprIndex = 0; // 0 = normal (自動まばたき・反応で切替)
+    const entities = [];
+
+    function renderLayerChips() {
+      layerChips.innerHTML = "";
+      LAYERS.forEach((layer) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        if (layer === "face") {
+          const avail = EXPRESSIONS.filter((e) => Boolean(sharedAssets.face[e]));
+          chip.textContent = `face: ${avail.join("/")}`;
+        } else {
+          chip.textContent = `${layer}: ${sharedAssets[layer] ? "OK" : "なし"}`;
+        }
+        layerChips.appendChild(chip);
+      });
+    }
+
+    function createEntity(x, y, assets) {
+      const el = document.createElement("div");
+      el.className = "character boil-on";
+
+      const shadow = document.createElement("div");
+      shadow.className = "shadow";
+      el.appendChild(shadow);
+
+      const inner = document.createElement("div");
+      inner.className = "character-inner";
+      el.appendChild(inner);
+
+      const canvases = {};
+      LAYERS.forEach((layer) => {
+        const c = document.createElement("canvas");
+        c.width = SIZE;
+        c.height = SIZE;
+        inner.appendChild(c);
+        canvases[layer] = c;
+      });
+
+      stage.appendChild(el);
+
+      const entity = {
+        el,
+        inner,
+        canvases,
+        assets,
+        x,
+        y,
+        vx: 0,
+        vy: 0,
+        facing: 1,
+        state: "idle", // idle | walk | sleep
+        stateTimer: 1.5 + Math.random() * 2,
+        phase: Math.random() * Math.PI * 2,
+        blinkTimer: 2 + Math.random() * 3,
+        blinkRemaining: 0,
+        tempExpr: null,
+        tempExprTimer: 0,
+        spawnScale: 0.15
+      };
+
+      const spawnMark = (text) => {
+        const m = document.createElement("div");
+        m.className = "mark";
+        m.textContent = text;
+        el.appendChild(m);
+        setTimeout(() => m.remove(), 920);
+      };
+
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        entity.state = "idle";
+        entity.stateTimer = 1.6;
+        entity.tempExpr = Math.random() < 0.7 ? "smile" : "trouble";
+        entity.tempExprTimer = 1.2;
+        entity.spawnScale = 1.16;
+        spawnMark(entity.tempExpr === "smile" ? "♪" : "?");
+      });
+
+      entities.push(entity);
+      spawnMark("・");
+      return entity;
+    }
+
+    function drawEntity(entity, nowSec) {
+      const expr = (() => {
+        if (entity.tempExprTimer > 0) return entity.tempExpr;
+        if (entity.state === "sleep") return "blink";
+        if (entity.blinkRemaining > 0) return "blink";
+        const forced = EXPRESSIONS[forcedExprIndex];
+        return forced || "normal";
+      })();
+
+      LAYERS.forEach((layer) => {
+        const canvas = entity.canvases[layer];
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, SIZE, SIZE);
+
+        let img = null;
+        if (layer === "face") {
+          img = entity.assets.face[expr] || entity.assets.face.normal;
+        } else {
+          img = entity.assets[layer];
+        }
+        if (img) {
+          ctx.drawImage(img, 0, 0, SIZE, SIZE);
+        }
+      });
+
+      const breath = Math.sin(nowSec * 2.4 + entity.phase) * 0.03;
+      const hop = entity.state === "walk" ? Math.abs(Math.sin(nowSec * 7 + entity.phase)) * -6 : 0;
+      entity.spawnScale += (1 - entity.spawnScale) * 0.14;
+
+      entity.el.style.left = `${entity.x}px`;
+      entity.el.style.top = `${entity.y}px`;
+      entity.inner.style.transform =
+        `translateY(${hop}px) scale(${entity.facing * entity.spawnScale}, ${(1 + breath) * entity.spawnScale})`;
+    }
+
+    // パーツ読み込み（例: front_hair_smile.png / face_blink.png / body.png）
+    fileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+
+      for (const file of files) {
+        const base = file.name.replace(/\.png$/i, "").toLowerCase();
+        const matchedLayer = LAYERS.find((l) => base === l || base.startsWith(l + "_"));
+        if (!matchedLayer) continue;
+
+        const bitmap = await createImageBitmap(file);
+        const c = document.createElement("canvas");
+        c.width = SIZE;
+        c.height = SIZE;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(bitmap, 0, 0, SIZE, SIZE);
+
+        if (matchedLayer === "face") {
+          const expr = EXPRESSIONS.find((ex) => base.endsWith("_" + ex)) || "normal";
+          sharedAssets.face[expr] = c;
+        } else {
+          sharedAssets[matchedLayer] = c;
+        }
+      }
+
+      entities.forEach((ent) => { ent.assets = sharedAssets; });
+      renderLayerChips();
+      fileInput.value = "";
+    });
+
+    resetBtn.addEventListener("click", () => {
+      sharedAssets = createDemoAssetPack();
+      entities.forEach((ent) => { ent.assets = sharedAssets; });
+      renderLayerChips();
+    });
+
+    exprBtn.addEventListener("click", () => {
+      forcedExprIndex = (forcedExprIndex + 1) % EXPRESSIONS.length;
+      exprBtn.textContent = `表情切替: ${EXPRESSIONS[forcedExprIndex]}`;
+    });
+
+    spawnBtn.addEventListener("click", () => {
+      const rect = stage.getBoundingClientRect();
+      const x = 120 + Math.random() * Math.max(80, rect.width - 240);
+      const y = 140 + Math.random() * Math.max(80, rect.height - 220);
+      createEntity(x, y, sharedAssets);
+    });
+
+    function syncBoilFilter() {
+      const enabled = boilToggle.checked;
+      const scale = boilScale.value;
+      ["disp-0", "disp-1", "disp-2"].forEach((id) => {
+        document.getElementById(id).setAttribute("scale", enabled ? scale : "0");
+      });
+      entities.forEach((ent) => {
+        ent.el.classList.toggle("boil-on", enabled);
+      });
+    }
+
+    boilToggle.addEventListener("change", syncBoilFilter);
+    boilScale.addEventListener("input", syncBoilFilter);
+
+    // コマ撮り風の線揺らぎフレーム切替（約6fps）
+    let boilFrame = 0;
+    setInterval(() => {
+      if (!boilToggle.checked) return;
+      boilFrame = (boilFrame + 1) % 3;
+      entities.forEach((ent) => {
+        ent.el.classList.remove("boil-frame-1", "boil-frame-2");
+        if (boilFrame === 1) ent.el.classList.add("boil-frame-1");
+        if (boilFrame === 2) ent.el.classList.add("boil-frame-2");
+      });
+    }, 165);
+
+    // 初期キャラ配置
+    renderLayerChips();
+    const rect = stage.getBoundingClientRect();
+    createEntity(rect.width * 0.5 || 360, rect.height * 0.55 || 240, sharedAssets);
+    syncBoilFilter();
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const nowSec = now / 1000;
+      const bounds = stage.getBoundingClientRect();
+
+      entities.forEach((ent) => {
+        ent.stateTimer -= dt;
+        if (ent.tempExprTimer > 0) ent.tempExprTimer -= dt;
+
+        if (ent.blinkRemaining > 0) {
+          ent.blinkRemaining -= dt;
+        } else {
+          ent.blinkTimer -= dt;
+          if (ent.blinkTimer <= 0) {
+            ent.blinkRemaining = 0.14;
+            ent.blinkTimer = 2.4 + Math.random() * 3.8;
+          }
+        }
+
+        if (ent.stateTimer <= 0) {
+          const r = Math.random();
+          if (r < 0.45) {
+            ent.state = "walk";
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 28 + Math.random() * 24;
+            ent.vx = Math.cos(angle) * speed;
+            ent.vy = Math.sin(angle) * speed * 0.6;
+            if (Math.abs(ent.vx) > 2) ent.facing = ent.vx >= 0 ? 1 : -1;
+            ent.stateTimer = 1.4 + Math.random() * 2.2;
+          } else if (r < 0.85) {
+            ent.state = "idle";
+            ent.vx = 0;
+            ent.vy = 0;
+            ent.stateTimer = 1.5 + Math.random() * 2.5;
+          } else {
+            ent.state = "sleep";
+            ent.vx = 0;
+            ent.vy = 0;
+            ent.stateTimer = 3.0 + Math.random() * 3.0;
+          }
+        }
+
+        if (ent.state === "walk") {
+          ent.x += ent.vx * dt;
+          ent.y += ent.vy * dt;
+          const padX = 110;
+          const padTop = 110;
+          const padBottom = 110;
+          if (ent.x < padX) { ent.x = padX; ent.vx = Math.abs(ent.vx); ent.facing = 1; }
+          if (ent.x > bounds.width - padX) { ent.x = bounds.width - padX; ent.vx = -Math.abs(ent.vx); ent.facing = -1; }
+          if (ent.y < padTop) { ent.y = padTop; ent.vy = Math.abs(ent.vy); }
+          if (ent.y > bounds.height - padBottom) { ent.y = bounds.height - padBottom; ent.vy = -Math.abs(ent.vy); }
+        }
+
+        drawEntity(ent, nowSec);
+      });
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
